@@ -837,14 +837,43 @@ if st.session_state.page == "AI Assistant":
                             top_k=st.session_state.top_k,
                             conversation_history=st.session_state.messages[:-1][-6:],
                         )
-                    with st.spinner("Generating an answer with the AI assistant…"):
-                        llm = get_cached_llm(
-                            model_name=st.session_state.selected_model,
-                            temperature=st.session_state.temperature,
+                    # Try the selected Groq model first, then configured fallbacks.
+                    # Buffer each attempt so a failed partial stream is never shown twice.
+                    model_errors = []
+                    response_chunks = []
+                    models_to_try = [st.session_state.selected_model] + [
+                        name for name in config.AVAILABLE_MODELS
+                        if name != st.session_state.selected_model
+                    ]
+
+                    for model_name in models_to_try:
+                        try:
+                            with st.spinner(f"Generating an answer ({model_name.split('/')[-1]})…"):
+                                llm = get_cached_llm(
+                                    model_name=model_name,
+                                    temperature=st.session_state.temperature,
+                                )
+                                attempt_chunks = [
+                                    chunk.content for chunk in llm.stream(prompt)
+                                    if getattr(chunk, "content", None)
+                                ]
+                            if attempt_chunks:
+                                response_chunks = attempt_chunks
+                                st.session_state.selected_model = model_name
+                                break
+                            model_errors.append(f"{model_name}: empty response")
+                        except Exception as model_error:
+                            model_errors.append(
+                                f"{model_name}: {type(model_error).__name__}: {model_error}"
+                            )
+                            print(f"[MIST model fallback] {model_errors[-1]}")
+
+                    if not response_chunks:
+                        raise RuntimeError(
+                            "All configured Groq models failed. " + " | ".join(model_errors)
                         )
-                    response = st.write_stream(
-                        chunk.content for chunk in llm.stream(prompt) if chunk.content
-                    )
+
+                    response = st.write_stream(iter(response_chunks))
                     if not response or not str(response).strip():
                         raise RuntimeError("The answer engine returned an empty response.")
             except Exception as exc:
@@ -856,6 +885,8 @@ if st.session_state.page == "AI Assistant":
                     "If the problem continues, contact the college office using the details in the sidebar."
                 )
                 st.warning(response)
+                with st.expander("Technical details (for troubleshooting)", expanded=False):
+                    st.code(f"{type(exc).__name__}: {exc}", language="text")
 
             if sources:
                 with st.expander(f"📚 {len(sources)} verified source(s) cited", expanded=False):
