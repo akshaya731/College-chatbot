@@ -142,13 +142,19 @@ def get_cached_llm(model_name: Optional[str] = None, temperature: float = DEFAUL
         )
 
     target_model = model_name or DEFAULT_LLM_MODEL
-    cache_key = f"{target_model}_{temperature}"
+
+    # Groq requires temperature=1 for GPT-OSS models. The UI's factual-answer
+    # default (0.2) is retained for other supported models.
+    effective_temperature = (
+        1.0 if target_model.startswith("openai/gpt-oss-") else temperature
+    )
+    cache_key = f"{target_model}_{effective_temperature}"
 
     if cache_key not in _CACHED_LLM_CLIENTS:
         _CACHED_LLM_CLIENTS[cache_key] = ChatGroq(
             model=target_model,
             groq_api_key=api_key,
-            temperature=temperature,
+            temperature=effective_temperature,
             timeout=60,
             max_retries=2,
         )
