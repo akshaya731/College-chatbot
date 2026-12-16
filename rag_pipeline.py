@@ -61,7 +61,7 @@ from ingest import build_vector_database, get_embedding_function
 # 1. ENVIRONMENT CONFIGURATION
 # --------------------------------------------------
 ENV_PATH = BASE_DIR / ".env"
-load_dotenv(dotenv_path=ENV_PATH, override=True)
+load_dotenv(dotenv_path=ENV_PATH, override=False)
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 
 
@@ -121,17 +121,24 @@ def reload_vectorstore() -> Chroma:
 
 def get_cached_llm(model_name: Optional[str] = None, temperature: float = DEFAULT_TEMPERATURE) -> ChatGroq:
     """Returns a cached instance of ChatGroq with specified model and temperature."""
+    # Prefer the hosting environment variable, then Streamlit Cloud Secrets.
+    # Do not allow a local .env file to overwrite the secret supplied by the host.
     api_key = os.getenv("GROQ_API_KEY") or GROQ_API_KEY
-
     if not api_key:
         try:
-            api_key = st.secrets["GROQ_API_KEY"]
+            api_key = str(st.secrets.get("GROQ_API_KEY", "")).strip()
         except Exception:
-            api_key = None
+            api_key = ""
 
     if not api_key:
         raise ValueError(
-            "Groq API key not found. Please configure GROQ_API_KEY."
+            "GROQ_API_KEY is missing. In Streamlit Community Cloud, open "
+            "App settings > Secrets and add: GROQ_API_KEY = \"your_groq_api_key\"."
+        )
+    if ChatGroq is None:
+        raise ImportError(
+            "The langchain-groq package is not installed. "
+            "Check requirements.txt and redeploy the Streamlit app."
         )
 
     target_model = model_name or DEFAULT_LLM_MODEL
@@ -142,6 +149,8 @@ def get_cached_llm(model_name: Optional[str] = None, temperature: float = DEFAUL
             model=target_model,
             groq_api_key=api_key,
             temperature=temperature,
+            timeout=60,
+            max_retries=2,
         )
     return _CACHED_LLM_CLIENTS[cache_key]
 
