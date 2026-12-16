@@ -16,7 +16,6 @@ if sys.platform.startswith("win"):
         pass
 
 from dotenv import load_dotenv
-import streamlit as st
 
 try:
     from langchain_huggingface import HuggingFaceEmbeddings
@@ -123,11 +122,6 @@ def get_cached_llm(model_name: Optional[str] = None, temperature: float = DEFAUL
     """Returns a cached instance of ChatGroq with specified model and temperature."""
     api_key = os.getenv("GROQ_API_KEY") or GROQ_API_KEY
 
-    if not api_key:
-        try:
-            api_key = st.secrets["GROQ_API_KEY"]
-        except Exception:
-            api_key = None
 
     if not api_key:
         raise ValueError(
@@ -555,11 +549,6 @@ def stream_answer(
 def check_system_health() -> Dict[str, Any]:
     """Runs diagnostics on API key, documents folder, vector store, and LLM connectivity."""
     api_key = os.getenv("GROQ_API_KEY") or GROQ_API_KEY
-    if not api_key:
-        try:
-            api_key = st.secrets["GROQ_API_KEY"]
-        except Exception:
-            api_key = None
     has_groq_key = bool(api_key)
     has_docs_folder = DOCUMENTS_DIR.exists()
     pdf_count = len(list(DOCUMENTS_DIR.glob("*.pdf"))) if has_docs_folder else 0
